@@ -6,5 +6,7 @@
   "duracion_maxima_horas": 4,
   "max_reservas_activas_por_usuario": 3,
   "archivo_datos": "data/reservas.json",
-  "permitir_fines_de_semana": false
+  "permitir_fines_de_semana": false,
+  "formato_fecha_reportes": "YYYY-MM-DD",
+  "incluir_resumen_csv": true
 }
