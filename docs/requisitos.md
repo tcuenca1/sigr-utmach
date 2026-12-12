@@ -12,3 +12,8 @@
 - **RNF-01 (Mantenibilidad):** Código modular en Python 3.10+ bajo `src/` con separación clara entre modelos, persistencia, lógica y presentación.
 - **RNF-02 (Confiabilidad):** Cobertura de pruebas unitarias automatizadas con `pytest` y validación estricta de entradas.
 - **RNF-03 (Trazabilidad):** Todo cambio a la línea base debe quedar registrado en Git y enlazado a una solicitud de cambio.
+
+## Criterios de aceptación y verificación
+- **CA-01 (Reportes CSV):** Los reportes deben soportar filtrado opcional por rango de fechas (`fecha_inicio`, `fecha_fin`) e incluir encabezado descriptivo y fila `TOTAL` (verificado en Issue #1).
+- **CA-02 (Validaciones y disponibilidad):** Ninguna reserva puede solaparse ni exceder el límite de reservas activas por usuario, ofreciendo consulta de disponibilidad por fecha (verificado en Issue #2).
+- **CA-03 (Pruebas y documentación):** La suite `pytest` debe ejecutarse sin errores tras cada Pull Request y la documentación (`README.md`, `docs/`) debe mantenerse sincronizada con la configuración vigente (verificado en Issue #3).
