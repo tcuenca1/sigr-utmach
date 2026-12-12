@@ -6,6 +6,7 @@ from src.repositorio import RepositorioReservas
 from src.validadores import (
     validar_correo_institucional,
     validar_fecha,
+    validar_fecha_no_vacia,
     validar_rango_horario,
     validar_rol,
     validar_tipo_recurso,
@@ -54,14 +55,18 @@ class GestorReservas:
     ) -> Reserva:
         usuario = self.repo.obtener_usuario(id_usuario)
         if usuario is None:
-            raise ValueError("Usuario no registrado")
+            raise ValueError(f"Usuario no registrado: '{id_usuario}'")
 
         recurso = self.repo.obtener_recurso(id_recurso)
-        if recurso is None or not recurso.disponible:
-            raise ValueError("Recurso no existe o no está disponible")
+        if recurso is None:
+            raise ValueError(f"El recurso '{id_recurso}' no existe")
+        if not recurso.disponible:
+            raise ValueError(f"El recurso '{id_recurso}' no está disponible")
 
+        if not validar_fecha_no_vacia(fecha):
+            raise ValueError("La fecha es obligatoria; use formato YYYY-MM-DD")
         if not validar_fecha(fecha):
-            raise ValueError("Fecha inválida; use formato YYYY-MM-DD")
+            raise ValueError(f"Fecha inválida '{fecha}'; use formato YYYY-MM-DD")
 
         if not validar_rango_horario(
             hora_inicio,
@@ -70,19 +75,29 @@ class GestorReservas:
             self.config["hora_cierre"],
             self.config["duracion_maxima_horas"],
         ):
-            raise ValueError("Horario fuera de rango permitido o duración excedida")
+            raise ValueError(
+                f"Horario {hora_inicio}-{hora_fin} no permitido: debe estar entre "
+                f"{self.config['hora_apertura']} y {self.config['hora_cierre']} "
+                f"y durar máximo {self.config['duracion_maxima_horas']} horas"
+            )
 
         activas_usuario = [
             r for r in self.repo.listar_reservas(solo_activas=True)
             if r.id_usuario == id_usuario
         ]
         if len(activas_usuario) >= self.config["max_reservas_activas_por_usuario"]:
-            raise ValueError("El usuario alcanzó el límite máximo de reservas activas")
+            raise ValueError(
+                f"El usuario '{id_usuario}' alcanzó el límite máximo de "
+                f"{self.config['max_reservas_activas_por_usuario']} reservas activas"
+            )
 
         for existente in self.repo.listar_reservas(solo_activas=True):
             if existente.id_recurso == id_recurso and existente.fecha == fecha:
                 if hay_solapamiento(hora_inicio, hora_fin, existente.hora_inicio, existente.hora_fin):
-                    raise ValueError("Conflicto de horario: el recurso ya está reservado")
+                    raise ValueError(
+                        f"Conflicto de horario: el recurso '{id_recurso}' ya está reservado "
+                        f"de {existente.hora_inicio} a {existente.hora_fin} el {fecha}"
+                    )
 
         self._contador_reservas += 1
         id_reserva = f"RES-{self._contador_reservas:04d}"
@@ -109,6 +124,36 @@ class GestorReservas:
 
     def buscar_reservas_por_usuario(self, id_usuario: str) -> List[Reserva]:
         return [r for r in self.repo.listar_reservas() if r.id_usuario == id_usuario]
+
+    def consultar_disponibilidad(self, id_recurso: str, fecha: str) -> List[Tuple[int, int]]:
+        """Devuelve los tramos horarios libres (inicio, fin) de un recurso en una fecha."""
+        recurso = self.repo.obtener_recurso(id_recurso)
+        if recurso is None:
+            raise ValueError(f"El recurso '{id_recurso}' no existe")
+        if not validar_fecha_no_vacia(fecha):
+            raise ValueError("La fecha es obligatoria; use formato YYYY-MM-DD")
+        if not validar_fecha(fecha):
+            raise ValueError(f"Fecha inválida '{fecha}'; use formato YYYY-MM-DD")
+        if not recurso.disponible:
+            return []
+
+        apertura = self.config["hora_apertura"]
+        cierre = self.config["hora_cierre"]
+        ocupados = sorted(
+            (r.hora_inicio, r.hora_fin)
+            for r in self.repo.listar_reservas(solo_activas=True)
+            if r.id_recurso == id_recurso and r.fecha == fecha
+        )
+
+        libres: List[Tuple[int, int]] = []
+        actual = apertura
+        for inicio, fin in ocupados:
+            if inicio > actual:
+                libres.append((actual, min(inicio, cierre)))
+            actual = max(actual, fin)
+        if actual < cierre:
+            libres.append((actual, cierre))
+        return libres
 
     def evaluar_solicitud_prioritaria(
         self,

@@ -17,6 +17,11 @@ def validar_correo_institucional(correo: str) -> bool:
     return correo_limpio.endswith(DOMINIO_INSTITUCIONAL)
 
 
+def validar_fecha_no_vacia(fecha: str) -> bool:
+    """Indica si la fecha recibida es una cadena con contenido (no vacía ni solo espacios)."""
+    return isinstance(fecha, str) and bool(fecha.strip())
+
+
 def validar_fecha(fecha: str) -> bool:
     try:
         datetime.strptime(fecha, "%Y-%m-%d")
