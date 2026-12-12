@@ -34,11 +34,34 @@ sigr-utmach/
 
 ## Instalación y ejecución rápida
 
+### 1. Clonar el repositorio y crear entorno virtual
+
+```bash
+git clone https://github.com/tcuenca1/sigr-utmach.git
+cd sigr-utmach
+python -m venv .venv
+# Windows (PowerShell)
+.\.venv\Scripts\Activate.ps1
+# Linux / macOS
+source .venv/bin/activate
+```
+
+### 2. Instalar dependencias y ejecutar pruebas
+
 ```bash
 pip install -r requirements.txt
 pytest --cov=src --cov-report=term-missing
+```
+
+### 3. Guía rápida de uso
+
+```bash
+# Ejecutar la interfaz de línea de comandos (CLI)
 python -m src.cli
 ```
+
+- **Parámetros configurables:** editar `config/settings.json` para ajustar horarios de atención (`07:00`–`21:00`), límite de reservas activas por usuario, formato de fecha y resumen CSV.
+- **Documentación técnica:** consultar `docs/requisitos.md` (requisitos y criterios de aceptación) y `docs/arquitectura.md` (módulos, reglas operativas y flujo de ramas).
 
 ## Equipo de desarrollo (Ingeniería de Software II — 6A)
 - **Terry** — Líder de Configuración / Documentación
