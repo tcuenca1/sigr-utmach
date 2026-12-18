@@ -1,10 +1,50 @@
-"""Generación de reportes de ocupación y exportación para SIGR-UTMACH.
-
-NOTA: Contiene duplicación controlada entre generar_reporte_laboratorios y
-generar_reporte_equipos para análisis estático en AD7 y refactorización en AD8.
-"""
+"""Generación de reportes de ocupación y exportación para SIGR-UTMACH."""
 from typing import Dict, List, Optional
 from src.repositorio import RepositorioReservas
+
+
+def _generar_reporte_por_tipo(
+    repo: RepositorioReservas,
+    tipo: str,
+    fecha_inicio: Optional[str] = None,
+    fecha_fin: Optional[str] = None,
+) -> Dict:
+    recursos_filtrados = [r for r in repo.listar_recursos() if r.tipo == tipo]
+    ids_validos = {r.id_recurso for r in recursos_filtrados}
+    reservas_totales = [res for res in repo.listar_reservas() if res.id_recurso in ids_validos]
+    if fecha_inicio:
+        reservas_totales = [res for res in reservas_totales if res.fecha >= fecha_inicio]
+    if fecha_fin:
+        reservas_totales = [res for res in reservas_totales if res.fecha <= fecha_fin]
+    reservas_activas = [res for res in reservas_totales if res.estado == "activa"]
+    reservas_canceladas = [res for res in reservas_totales if res.estado == "cancelada"]
+
+    horas_ocupadas = 0
+    detalle_por_recurso: List[Dict] = []
+    for rec in recursos_filtrados:
+        res_rec = [r for r in reservas_activas if r.id_recurso == rec.id_recurso]
+        horas_rec = sum(r.duracion_horas() for r in res_rec)
+        horas_ocupadas += horas_rec
+        tasa_uso = round((horas_rec / 14.0) * 100, 2)
+        detalle_por_recurso.append({
+            "id_recurso": rec.id_recurso,
+            "nombre": rec.nombre,
+            "reservas_activas": len(res_rec),
+            "horas_ocupadas": horas_rec,
+            "tasa_ocupacion_pct": tasa_uso,
+        })
+
+    return {
+        "tipo": tipo,
+        "fecha_inicio": fecha_inicio,
+        "fecha_fin": fecha_fin,
+        "total_recursos": len(recursos_filtrados),
+        "total_reservas": len(reservas_totales),
+        "activas": len(reservas_activas),
+        "canceladas": len(reservas_canceladas),
+        "horas_ocupadas": horas_ocupadas,
+        "detalle": detalle_por_recurso,
+    }
 
 
 def generar_reporte_laboratorios(
@@ -12,42 +52,7 @@ def generar_reporte_laboratorios(
     fecha_inicio: Optional[str] = None,
     fecha_fin: Optional[str] = None,
 ) -> Dict:
-    recursos_filtrados = [r for r in repo.listar_recursos() if r.tipo == "laboratorio"]
-    ids_validos = {r.id_recurso for r in recursos_filtrados}
-    reservas_totales = [res for res in repo.listar_reservas() if res.id_recurso in ids_validos]
-    if fecha_inicio:
-        reservas_totales = [res for res in reservas_totales if res.fecha >= fecha_inicio]
-    if fecha_fin:
-        reservas_totales = [res for res in reservas_totales if res.fecha <= fecha_fin]
-    reservas_activas = [res for res in reservas_totales if res.estado == "activa"]
-    reservas_canceladas = [res for res in reservas_totales if res.estado == "cancelada"]
-
-    horas_ocupadas = 0
-    detalle_por_recurso: List[Dict] = []
-    for rec in recursos_filtrados:
-        res_rec = [r for r in reservas_activas if r.id_recurso == rec.id_recurso]
-        horas_rec = sum(r.duracion_horas() for r in res_rec)
-        horas_ocupadas += horas_rec
-        tasa_uso = round((horas_rec / 14.0) * 100, 2)
-        detalle_por_recurso.append({
-            "id_recurso": rec.id_recurso,
-            "nombre": rec.nombre,
-            "reservas_activas": len(res_rec),
-            "horas_ocupadas": horas_rec,
-            "tasa_ocupacion_pct": tasa_uso,
-        })
-
-    return {
-        "tipo": "laboratorio",
-        "fecha_inicio": fecha_inicio,
-        "fecha_fin": fecha_fin,
-        "total_recursos": len(recursos_filtrados),
-        "total_reservas": len(reservas_totales),
-        "activas": len(reservas_activas),
-        "canceladas": len(reservas_canceladas),
-        "horas_ocupadas": horas_ocupadas,
-        "detalle": detalle_por_recurso,
-    }
+    return _generar_reporte_por_tipo(repo, "laboratorio", fecha_inicio, fecha_fin)
 
 
 def generar_reporte_equipos(
@@ -55,42 +60,7 @@ def generar_reporte_equipos(
     fecha_inicio: Optional[str] = None,
     fecha_fin: Optional[str] = None,
 ) -> Dict:
-    recursos_filtrados = [r for r in repo.listar_recursos() if r.tipo == "equipo"]
-    ids_validos = {r.id_recurso for r in recursos_filtrados}
-    reservas_totales = [res for res in repo.listar_reservas() if res.id_recurso in ids_validos]
-    if fecha_inicio:
-        reservas_totales = [res for res in reservas_totales if res.fecha >= fecha_inicio]
-    if fecha_fin:
-        reservas_totales = [res for res in reservas_totales if res.fecha <= fecha_fin]
-    reservas_activas = [res for res in reservas_totales if res.estado == "activa"]
-    reservas_canceladas = [res for res in reservas_totales if res.estado == "cancelada"]
-
-    horas_ocupadas = 0
-    detalle_por_recurso: List[Dict] = []
-    for rec in recursos_filtrados:
-        res_rec = [r for r in reservas_activas if r.id_recurso == rec.id_recurso]
-        horas_rec = sum(r.duracion_horas() for r in res_rec)
-        horas_ocupadas += horas_rec
-        tasa_uso = round((horas_rec / 14.0) * 100, 2)
-        detalle_por_recurso.append({
-            "id_recurso": rec.id_recurso,
-            "nombre": rec.nombre,
-            "reservas_activas": len(res_rec),
-            "horas_ocupadas": horas_rec,
-            "tasa_ocupacion_pct": tasa_uso,
-        })
-
-    return {
-        "tipo": "equipo",
-        "fecha_inicio": fecha_inicio,
-        "fecha_fin": fecha_fin,
-        "total_recursos": len(recursos_filtrados),
-        "total_reservas": len(reservas_totales),
-        "activas": len(reservas_activas),
-        "canceladas": len(reservas_canceladas),
-        "horas_ocupadas": horas_ocupadas,
-        "detalle": detalle_por_recurso,
-    }
+    return _generar_reporte_por_tipo(repo, "equipo", fecha_inicio, fecha_fin)
 
 
 def formatear_reporte_csv(reporte: Dict) -> str:
