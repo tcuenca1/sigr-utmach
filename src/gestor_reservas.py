@@ -155,6 +155,24 @@ class GestorReservas:
             libres.append((actual, cierre))
         return libres
 
+    def _evaluar_fin_de_semana(
+        self, usuario: Usuario, hora_inicio: int, hora_fin: int, autorizacion_decano: bool
+    ) -> Tuple[str, str]:
+        if not (autorizacion_decano and usuario.rol in ("docente", "administrador")):
+            return ("RECHAZADA", "No se permiten reservas en fines de semana")
+        if hora_fin > hora_inicio and (hora_fin - hora_inicio) <= 6:
+            return ("APROBADA_EXCEPCION", "Aprobada en fin de semana por decanato")
+        return ("RECHAZADA", "Duración excede límite excepcional de 6 horas")
+
+    def _resolver_conflicto_prioritario(
+        self, usuario: Usuario, es_examen: bool, autorizacion_decano: bool
+    ) -> Tuple[str, str]:
+        if not (es_examen and usuario.rol == "docente"):
+            return ("RECHAZADA", "Conflicto de horario sin prioridad suficiente")
+        if autorizacion_decano:
+            return ("APROBADA_PRIORIDAD", "Desplaza reservas previas por examen oficial")
+        return ("PENDIENTE", "Requiere autorización de decanato para desplazar")
+
     def evaluar_solicitud_prioritaria(
         self,
         id_usuario: str,
@@ -165,51 +183,32 @@ class GestorReservas:
         es_examen: bool = False,
         autorizacion_decano: bool = False,
     ) -> Tuple[str, str]:
-        """Evalúa si una solicitud especial puede aprobarse o desplazarse.
-
-        NOTA: Función con alta complejidad ciclomática/cognitiva intencional
-        para ser medida en AD7 (SonarCloud) y refactorizada en AD8.
-        """
+        """Evalúa si una solicitud especial puede aprobarse o desplazarse."""
         usuario = self.repo.obtener_usuario(id_usuario)
-        recurso = self.repo.obtener_recurso(id_recurso)
-        if usuario is not None:
-            if recurso is not None:
-                if recurso.disponible:
-                    if validar_fecha(fecha):
-                        dia_semana = datetime.strptime(fecha, "%Y-%m-%d").weekday()
-                        if dia_semana >= 5 and not self.config.get("permitir_fines_de_semana", False):
-                            if autorizacion_decano and usuario.rol in ("docente", "administrador"):
-                                if hora_fin > hora_inicio and (hora_fin - hora_inicio) <= 6:
-                                    return ("APROBADA_EXCEPCION", "Aprobada en fin de semana por decanato")
-                                else:
-                                    return ("RECHAZADA", "Duración excede límite excepcional de 6 horas")
-                            else:
-                                return ("RECHAZADA", "No se permiten reservas en fines de semana")
-                        else:
-                            if validar_rango_horario(hora_inicio, hora_fin):
-                                conflictos = [
-                                    r for r in self.repo.listar_reservas(solo_activas=True)
-                                    if r.id_recurso == id_recurso
-                                    and r.fecha == fecha
-                                    and hay_solapamiento(hora_inicio, hora_fin, r.hora_inicio, r.hora_fin)
-                                ]
-                                if not conflictos:
-                                    return ("APROBADA", "Recurso disponible en el horario solicitado")
-                                else:
-                                    if es_examen and usuario.rol == "docente":
-                                        if autorizacion_decano:
-                                            return ("APROBADA_PRIORIDAD", "Desplaza reservas previas por examen oficial")
-                                        else:
-                                            return ("PENDIENTE", "Requiere autorización de decanato para desplazar")
-                                    else:
-                                        return ("RECHAZADA", "Conflicto de horario sin prioridad suficiente")
-                            else:
-                                return ("RECHAZADA", "Horario fuera del rango institucional")
-                    else:
-                        return ("RECHAZADA", "Formato de fecha inválido")
-                else:
-                    return ("RECHAZADA", "Recurso en mantenimiento o no disponible")
-            else:
-                return ("RECHAZADA", "Recurso no encontrado")
-        else:
+        if usuario is None:
             return ("RECHAZADA", "Usuario no encontrado")
+
+        recurso = self.repo.obtener_recurso(id_recurso)
+        if recurso is None:
+            return ("RECHAZADA", "Recurso no encontrado")
+        if not recurso.disponible:
+            return ("RECHAZADA", "Recurso en mantenimiento o no disponible")
+        if not validar_fecha(fecha):
+            return ("RECHAZADA", "Formato de fecha inválido")
+
+        dia_semana = datetime.strptime(fecha, "%Y-%m-%d").weekday()
+        if dia_semana >= 5 and not self.config.get("permitir_fines_de_semana", False):
+            return self._evaluar_fin_de_semana(usuario, hora_inicio, hora_fin, autorizacion_decano)
+
+        if not validar_rango_horario(hora_inicio, hora_fin):
+            return ("RECHAZADA", "Horario fuera del rango institucional")
+
+        conflictos = [
+            r for r in self.repo.listar_reservas(solo_activas=True)
+            if r.id_recurso == id_recurso
+            and r.fecha == fecha
+            and hay_solapamiento(hora_inicio, hora_fin, r.hora_inicio, r.hora_fin)
+        ]
+        if not conflictos:
+            return ("APROBADA", "Recurso disponible en el horario solicitado")
+        return self._resolver_conflicto_prioritario(usuario, es_examen, autorizacion_decano)
